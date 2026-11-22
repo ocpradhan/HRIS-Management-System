@@ -731,7 +731,7 @@ describe("Leave Controller Integration Tests", () => {
       { page: 1, limit: 1, hasPrev: false, hasNext: true, name: "first page" },
       { page: 2, limit: 1, hasPrev: true, hasNext: true, name: "middle page" },
       { page: 3, limit: 1, hasPrev: true, hasNext: false, name: "last page" },
-    ];
+    ] as const;
 
     it.each(paginationScenarios)(
       "should return 200 and handle pagination flags correctly on the \$name",

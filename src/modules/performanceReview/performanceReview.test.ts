@@ -11,12 +11,15 @@ describe("Performance Review Controller Integration Tests", () => {
   let testDBEmployeeReview: any;
   let testDBReviewingEmployee: any;
 
-  let testAdminToken: string;
   let testDBAdminToken: string;
   let testDBDirectManagerToken: string;
   let testDBNotDirectManagerToken: string;
   let testDBEmployeeToken: string;
   let testDBReviewingEmployeeToken: string;
+
+  let testNonAdminToken: string;
+  let testNonManagerToken: string;
+  let testNonEmployeeToken: string;
 
   let existingReview: any;
 
@@ -188,10 +191,28 @@ describe("Performance Review Controller Integration Tests", () => {
       },
     });
 
-    testAdminToken = jwt.sign(
+    testNonAdminToken = jwt.sign(
       {
-        userId: "mock-test-admin-id",
+        userId: "mock-test-non-admin-id",
         role: "HR_ADMIN",
+      },
+      secret,
+      { expiresIn: "1h" },
+    );
+
+    testNonManagerToken = jwt.sign(
+      {
+        userId: "mock-test-non-manager-id",
+        role: "MANAGER",
+      },
+      secret,
+      { expiresIn: "1h" },
+    );
+
+    testNonEmployeeToken = jwt.sign(
+      {
+        userId: "mock-test-non-employee-id",
+        role: "EMPLOYEE",
       },
       secret,
       { expiresIn: "1h" },
@@ -244,7 +265,7 @@ describe("Performance Review Controller Integration Tests", () => {
       async ({ payload }) => {
         const response = await request(app)
           .post("/api/performance")
-          .set("Authorization", `Bearer ${testAdminToken}`)
+          .set("Authorization", `Bearer ${testNonAdminToken}`)
           .send(payload);
 
         expect(response.status).toBe(400);
@@ -275,7 +296,7 @@ describe("Performance Review Controller Integration Tests", () => {
       async ({ payload }) => {
         const response = await request(app)
           .post("/api/performance")
-          .set("Authorization", `Bearer ${testAdminToken}`)
+          .set("Authorization", `Bearer ${testNonAdminToken}`)
           .send(payload);
 
         expect(response.status).toBe(400);
@@ -314,7 +335,7 @@ describe("Performance Review Controller Integration Tests", () => {
       async ({ payload }) => {
         const response = await request(app)
           .post("/api/performance")
-          .set("Authorization", `Bearer ${testAdminToken}`)
+          .set("Authorization", `Bearer ${testNonAdminToken}`)
           .send(payload);
 
         expect(response.status).toBe(400);
@@ -360,7 +381,7 @@ describe("Performance Review Controller Integration Tests", () => {
       async ({ fieldName, payload }) => {
         const response = await request(app)
           .post("/api/performance")
-          .set("Authorization", `Bearer ${testAdminToken}`)
+          .set("Authorization", `Bearer ${testNonAdminToken}`)
           .send(payload);
 
         expect(response.status).toBe(400);
@@ -371,7 +392,7 @@ describe("Performance Review Controller Integration Tests", () => {
     it("should return 404 Reviewer profile not found", async () => {
       const response = await request(app)
         .post("/api/performance")
-        .set("Authorization", `Bearer ${testAdminToken}`)
+        .set("Authorization", `Bearer ${testNonAdminToken}`)
         .send(validBasePayload);
 
       expect(response.status).toBe(404);
@@ -520,7 +541,198 @@ describe("Performance Review Controller Integration Tests", () => {
   // ==========================================
   // CONTROLLER 2: getEmployeeReviews
   // ==========================================
-  describe("GET /api/performance", () => {});
+  describe("GET /api/performance", () => {
+    const employeeNotFoundScenarios = [
+      { role: "MANAGER", getToken: () => testNonManagerToken },
+      { role: "EMPLOYEE", getToken: () => testNonEmployeeToken },
+    ] as const;
+
+    it.each(employeeNotFoundScenarios)(
+      "should return 404 if Employee profile not found for \$role",
+      async ({ getToken }) => {
+        const response = await request(app)
+          .get("/api/performance")
+          .set("Authorization", `Bearer ${getToken()}`);
+
+        expect(response.status).toBe(404);
+        expect(response.body.message).toBe("Employee profile not found");
+      },
+    );
+
+    const testCasesForFilter = [
+      {
+        name: "only employeeId is provided",
+        getQuery: () => ({
+          employeeId: testDBEmployee?.employee?.id,
+        }),
+        validate: (rec: any) => {
+          expect(rec.employeeId).toBe(testDBEmployee?.employee?.id);
+        },
+      },
+      {
+        name: "only year is provided",
+        getQuery: () => ({
+          year: 2026,
+        }),
+        validate: (rec: any) => {
+          expect(rec.year).toBe(2026);
+        },
+      },
+      {
+        name: "only period is provided",
+        getQuery: () => ({
+          period: "Q2",
+        }),
+        validate: (rec: any) => {
+          expect(rec.period).toBe("Q2");
+        },
+      },
+      {
+        name: "only rating is provided",
+        getQuery: () => ({
+          rating: 2,
+        }),
+        validate: (rec: any) => {
+          expect(rec.rating).toBe(2);
+        },
+      },
+    ] as const;
+
+    it.each(testCasesForFilter)(
+      "should return 200 and filter records correctly \$name",
+      async ({ getQuery, validate }) => {
+        const response = await request(app)
+          .get("/api/performance")
+          .query(getQuery())
+          .set("Authorization", `Bearer ${testNonAdminToken}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body.message).toBe("Reviews retrieved successfully.");
+
+        expect(response.body.meta).toMatchObject({
+          totalItems: expect.any(Number),
+          totalPages: expect.any(Number),
+          currentPage: expect.any(Number),
+          itemsPerPage: expect.any(Number),
+          hasNextPage: expect.any(Boolean),
+          hasPrevPage: expect.any(Boolean),
+        });
+
+        expect(Array.isArray(response.body.employeeReviews)).toBe(true);
+
+        if (response.body.employeeReviews.length > 0) {
+          expect(response.body.employeeReviews).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                id: expect.any(String),
+                employeeId: expect.any(String),
+                reviewerId: expect.any(String),
+                period: expect.any(String),
+                year: expect.any(Number),
+                rating: expect.any(Number),
+                strengths: expect.any(String),
+                improvements: expect.any(String),
+                comments: expect.any(String),
+                createdAt: expect.any(String),
+                updatedAt: expect.any(String),
+              }),
+            ]),
+          );
+        }
+
+        response.body.employeeReviews.forEach((rec: any) => validate(rec));
+      },
+    );
+
+    it("should return 200 and retrieve performance reviews requests if there are no query params", async () => {
+      const response = await request(app)
+        .get("/api/performance")
+        .set("Authorization", `Bearer ${testNonAdminToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.message).toBe("Reviews retrieved successfully.");
+
+      expect(response.body.meta).toMatchObject({
+        totalItems: expect.any(Number),
+        totalPages: expect.any(Number),
+        currentPage: expect.any(Number),
+        itemsPerPage: expect.any(Number),
+        hasNextPage: expect.any(Boolean),
+        hasPrevPage: expect.any(Boolean),
+      });
+
+      expect(Array.isArray(response.body.employeeReviews)).toBe(true);
+
+      if (response.body.employeeReviews.length > 0) {
+        expect(response.body.employeeReviews).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              id: expect.any(String),
+              employeeId: expect.any(String),
+              reviewerId: expect.any(String),
+              period: expect.any(String),
+              year: expect.any(Number),
+              rating: expect.any(Number),
+              strengths: expect.any(String),
+              improvements: expect.any(String),
+              comments: expect.any(String),
+              createdAt: expect.any(String),
+              updatedAt: expect.any(String),
+            }),
+          ]),
+        );
+      }
+    });
+
+    const listAccessScenarios = [
+      { role: "HR_ADMIN", getToken: () => testDBAdminToken },
+      { role: "DIRECT MANAGER", getToken: () => testDBDirectManagerToken },
+      { role: "EMPLOYEE", getToken: () => testDBEmployeeToken },
+    ] as const;
+
+    it.each(listAccessScenarios)(
+      "should return 200 and access performance reviews list if the user is \$role",
+      async ({ getToken }) => {
+        const response = await request(app)
+          .get("/api/performance")
+          .set("Authorization", `Bearer ${getToken()}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body.message).toBe("Reviews retrieved successfully.");
+
+        expect(response.body.meta).toMatchObject({
+          totalItems: expect.any(Number),
+          totalPages: expect.any(Number),
+          currentPage: expect.any(Number),
+          itemsPerPage: expect.any(Number),
+          hasNextPage: expect.any(Boolean),
+          hasPrevPage: expect.any(Boolean),
+        });
+
+        expect(Array.isArray(response.body.employeeReviews)).toBe(true);
+
+        if (response.body.employeeReviews.length > 0) {
+          expect(response.body.employeeReviews).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                id: expect.any(String),
+                employeeId: expect.any(String),
+                reviewerId: expect.any(String),
+                period: expect.any(String),
+                year: expect.any(Number),
+                rating: expect.any(Number),
+                strengths: expect.any(String),
+                improvements: expect.any(String),
+                comments: expect.any(String),
+                createdAt: expect.any(String),
+                updatedAt: expect.any(String),
+              }),
+            ]),
+          );
+        }
+      },
+    );
+  });
 
   // ==========================================
   // CONTROLLER 3: getPerformanceSummary

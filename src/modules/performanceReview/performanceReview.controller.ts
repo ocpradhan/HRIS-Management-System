@@ -129,7 +129,15 @@ export const getEmployeeReviews = asyncHandler(
 
     const callerEmployee = await db.employee.findUnique({ where: { userId } });
 
-    if (userRole !== "HR_ADMIN") {
+    if (userRole === "MANAGER") {
+      if (!callerEmployee)
+        throw new AppError("Employee profile not found", 404);
+
+      whereClause.OR = [
+        { reviewerId: callerEmployee.id },
+        { employee: { managerId: callerEmployee.id } },
+      ];
+    } else if (userRole !== "HR_ADMIN") {
       if (!callerEmployee)
         throw new AppError("Employee profile not found", 404);
       whereClause.employeeId = callerEmployee.id;
@@ -149,7 +157,7 @@ export const getEmployeeReviews = asyncHandler(
       if (!isNaN(parsedRating)) whereClause.rating = parsedRating;
     }
     if (typeof employeeId === "string" && employeeId.trim() !== "") {
-      whereClause.employeeId = employeeId.trim().toUpperCase();
+      whereClause.employeeId = employeeId.trim();
     }
 
     const [totalItems, employeeReviews] = await db.$transaction([
