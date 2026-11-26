@@ -22,6 +22,8 @@ describe("Performance Review Controller Integration Tests", () => {
   let testNonEmployeeToken: string;
 
   let existingReview: any;
+  let existingReview2: any;
+  let existingReview3: any;
 
   const nonExistentId: string = "00000000-0000-0000-0000-000000000000";
 
@@ -182,6 +184,32 @@ describe("Performance Review Controller Integration Tests", () => {
       data: {
         rating: 2,
         year: 2026,
+        period: "Q2",
+        strengths: "Strong technical execution",
+        improvements: "More cross-team communication",
+        comments: "Great quarter overall",
+        reviewerId: testDBDirectManager?.employee?.id,
+        employeeId: testDBEmployee?.employee?.id,
+      },
+    });
+
+    existingReview2 = await db.performanceReview.create({
+      data: {
+        rating: 3,
+        year: 2025,
+        period: "Q2",
+        strengths: "Strong technical execution",
+        improvements: "More cross-team communication",
+        comments: "Great quarter overall",
+        reviewerId: testDBDirectManager?.employee?.id,
+        employeeId: testDBEmployee?.employee?.id,
+      },
+    });
+
+    existingReview3 = await db.performanceReview.create({
+      data: {
+        rating: 4,
+        year: 2024,
         period: "Q2",
         strengths: "Strong technical execution",
         improvements: "More cross-team communication",
@@ -596,6 +624,21 @@ describe("Performance Review Controller Integration Tests", () => {
           expect(rec.rating).toBe(2);
         },
       },
+      {
+        name: "all terms are provided",
+        getQuery: () => ({
+          employeeId: testDBEmployee?.employee?.id,
+          year: 2026,
+          period: "Q2",
+          rating: 2,
+        }),
+        validate: (rec: any) => {
+          expect(rec.employeeId).toBe(testDBEmployee?.employee?.id);
+          expect(rec.year).toBe(2026);
+          expect(rec.period).toBe("Q2");
+          expect(rec.rating).toBe(2);
+        },
+      },
     ] as const;
 
     it.each(testCasesForFilter)(
@@ -730,6 +773,54 @@ describe("Performance Review Controller Integration Tests", () => {
             ]),
           );
         }
+      },
+    );
+
+    const paginationScenarios = [
+      { page: 1, limit: 1, hasPrev: false, hasNext: true, name: "first page" },
+      { page: 2, limit: 1, hasPrev: true, hasNext: true, name: "middle page" },
+      { page: 3, limit: 1, hasPrev: true, hasNext: false, name: "last page" },
+    ] as const;
+
+    it.each(paginationScenarios)(
+      "should return 200 and handle pagination flags correctly on the \$name",
+      async ({ page, limit, hasPrev, hasNext }) => {
+        const response = await request(app)
+          .get("/api/performance")
+          .query({ page, limit })
+          .set("Authorization", `Bearer ${testDBAdminToken}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body.message).toBe("Reviews retrieved successfully.");
+
+        expect(response.body.meta).toMatchObject({
+          totalItems: 3,
+          totalPages: 3,
+          currentPage: page,
+          itemsPerPage: limit,
+          hasPrevPage: hasPrev,
+          hasNextPage: hasNext,
+        });
+
+        expect(response.body.employeeReviews.length).toBe(1);
+
+        expect(response.body.employeeReviews).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              id: expect.any(String),
+              employeeId: expect.any(String),
+              reviewerId: expect.any(String),
+              period: expect.any(String),
+              year: expect.any(Number),
+              rating: expect.any(Number),
+              strengths: expect.any(String),
+              improvements: expect.any(String),
+              comments: expect.any(String),
+              createdAt: expect.any(String),
+              updatedAt: expect.any(String),
+            }),
+          ]),
+        );
       },
     );
   });
