@@ -191,8 +191,14 @@ export const getPerformanceSummary = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { employeeId } = req.params;
 
-    if (!employeeId || typeof employeeId !== "string")
+    const employee = await db.employee.findUnique({
+      where: { id: employeeId },
+      select: { id: true },
+    });
+
+    if (!employee) {
       throw new AppError("Invalid or Employee profile not found.", 404);
+    }
 
     const summary = await db.performanceReview.aggregate({
       where: { employeeId },
@@ -201,7 +207,7 @@ export const getPerformanceSummary = asyncHandler(
     });
 
     res.status(200).json({
-      message: "Employee Review Summary retreived successfully",
+      message: "Employee Review Summary retrieved successfully",
       summary,
     });
   },
