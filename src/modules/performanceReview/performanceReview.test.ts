@@ -779,7 +779,8 @@ describe("Performance Review Controller Integration Tests", () => {
     const paginationScenarios = [
       { page: 1, limit: 1, hasPrev: false, hasNext: true, name: "first page" },
       { page: 2, limit: 1, hasPrev: true, hasNext: true, name: "middle page" },
-      { page: 3, limit: 1, hasPrev: true, hasNext: false, name: "last page" },
+      { page: 3, limit: 1, hasPrev: true, hasNext: true, name: "third page" },
+      { page: 4, limit: 1, hasPrev: true, hasNext: false, name: "last page" },
     ] as const;
 
     it.each(paginationScenarios)(
@@ -794,8 +795,8 @@ describe("Performance Review Controller Integration Tests", () => {
         expect(response.body.message).toBe("Reviews retrieved successfully.");
 
         expect(response.body.meta).toMatchObject({
-          totalItems: 3,
-          totalPages: 3,
+          totalItems: 4,
+          totalPages: 4,
           currentPage: page,
           itemsPerPage: limit,
           hasPrevPage: hasPrev,
@@ -828,5 +829,36 @@ describe("Performance Review Controller Integration Tests", () => {
   // ==========================================
   // CONTROLLER 3: getPerformanceSummary
   // ==========================================
-  describe("GET /api/performance", () => {});
+  describe("GET /api/performance/summary/:employeeId", () => {
+    it("should return 404 if employee profile not found", async () => {
+      const response = await request(app)
+        .get(`/api/performance/summary/${nonExistentId}`)
+        .set("Authorization", `Bearer ${testDBAdminToken}`);
+
+      expect(response.status).toBe(404);
+      expect(response.body.message).toBe(
+        "Invalid or Employee profile not found.",
+      );
+    });
+
+    it("should return 200 if Employee Review Summary retrieved successfully", async () => {
+      const response = await request(app)
+        .get(`/api/performance/summary/${testDBEmployee?.employee?.id}`)
+        .set("Authorization", `Bearer ${testDBAdminToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.message).toBe(
+        "Employee Review Summary retrieved successfully",
+      );
+
+      expect(response.body.summary).toMatchObject({
+        _avg: {
+          rating: 3,
+        },
+        _count: {
+          id: 3,
+        },
+      });
+    });
+  });
 });
