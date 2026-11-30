@@ -3,8 +3,10 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
+RUN apk add --no-cache openssl
+
 # Copy package manifests and Prisma schema first
-COPY package*.json ./
+COPY package*.json prisma.config.ts ./
 COPY prisma ./prisma/
 
 # Install dependencies (including devDependencies for TypeScript compilation)
@@ -26,6 +28,8 @@ FROM node:20-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
+
+RUN apk add --no-cache openssl
 
 # Run as non-root user for container security
 USER node
