@@ -19,6 +19,9 @@ RUN npx prisma generate
 COPY . .
 RUN npm run build
 
+# Ensure generated Prisma client exists under dist/prisma/generated/client for compiled ESM imports
+RUN mkdir -p dist/prisma/generated && cp -r prisma/generated/client dist/prisma/generated/client
+
 # Prune devDependencies to keep image lightweight
 RUN npm prune --production
 
